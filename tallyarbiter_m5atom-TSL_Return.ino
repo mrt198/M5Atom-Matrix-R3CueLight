@@ -114,6 +114,7 @@ String ListenerType = "m5";
 const unsigned long reconnectInterval = 5000;
 unsigned long currentReconnectTime = 0;
 bool isReconnecting = false;
+bool networkConnected = false;
 
 #if TALLY_EXTRA_OUTPUT
 const int led_program = 33; //Led for program on pin G33 - if TALLY_EXTRA_OUTPUT set to true at top of file
@@ -437,6 +438,32 @@ void printLocalTime(){
     return;
   }
   Serial.println(&timeinfo, "%H:%M:%S");
+}
+
+//WiFi event handler
+void WiFiEvent(WiFiEvent_t event) {
+  switch (event) {
+    case IP_EVENT_STA_GOT_IP:
+      if (WiFi.localIP().toString() == "0.0.0.0"){
+        logger("Lost IP - reconnecting","info");
+        WiFi.reconnect();
+      } else {
+        logger("Network connected!", "info");
+        logger(WiFi.localIP().toString(), "info");
+        networkConnected = true;
+      }
+      break;
+    case WIFI_EVENT_STA_DISCONNECTED:
+      logger("Network connection lost!", "info");
+      networkConnected = false;
+      break;
+    case IP_EVENT_STA_LOST_IP:
+      logger("Lost IP address","info");
+      networkConnected = false;
+      break;
+    default:
+      break;
+  }
 }
 
 // Logger - logs to serial number
@@ -826,6 +853,7 @@ void connectToNetwork() {
   } else {
     //if you get here you have connected to the WiFi
     logger("connected...yay :)", "info");
+    networkConnected = true;
 
     // Flash screen if connected to wifi.
     drawNumber(icons[3], wificolor); //1 ring
@@ -949,6 +977,9 @@ void setup() {
   delay(400);
   
   connectToNetwork(); //starts Wifi connection
+  while (!networkConnected) {
+    delay(200);
+  }
 // Init and get the time
   configTzTime(posix_time_zone_info, daylightOffset_sec, ntpServer1, ntpServer2);
 //  configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
